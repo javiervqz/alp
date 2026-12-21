@@ -6,7 +6,7 @@
 const SUPPORTED_SENDERS = [
   "santander@envio.santander.com.mx",
   "notificaciones@notificaciones.santander.com.mx",
-  "operaciones.santander.com",
+  "notificacion@operaciones.santander.com.mx",
   "nomina@ctimex.com",
   "capitalone@notification.capitalone.com",
   "ventasecom@bebbia.com",

@@ -42,6 +42,22 @@ describe("Email Parsers", () => {
     assert.strictEqual(result.account, "5678");
   });
 
+  test("Santander LikeU cashback (new) extracts amount, merchant and account from 'Tu compra ha sido registrada'", () => {
+    const bodyHtml = `<p>Monto: </p><p>$597.00 MXN</p><p>Comercio:</p><p>ALSUPER INDUSTRIAS</p><p>Fecha y hora:</p><p>20/12/2026, 16:28:58 hrs.</p><p>terminaci&oacute;n: <STRONG>**5474</STRONG></p>`;
+    const result = Parsers.santander("", bodyHtml);
+    assert.strictEqual(result.merchant, "ALSUPER INDUSTRIAS");
+    assert.strictEqual(result.amount, 597.00);
+    assert.strictEqual(result.account, "5474");
+  });
+
+  test("Santander LikeU cashback (old) extracts amount, merchant and account from prose format", () => {
+    const body = `se autorizó una compra con tu tarjeta de crédito terminación 4996 por $496.00 M.N. en el comercio POLLO FELIZ 19, el 23 de 03 del 2024 a las 14:12:51 hrs.`;
+    const result = Parsers.santander(body, "");
+    assert.strictEqual(result.merchant, "POLLO FELIZ 19");
+    assert.strictEqual(result.amount, 496.00);
+    assert.strictEqual(result.account, "4996");
+  });
+
   test("Bebbia parser extracts fixed account and dynamic amount", () => {
     const bodyHtml = `Cargo exitoso por $359.00`;
     const result = Parsers.bebbia(bodyHtml);

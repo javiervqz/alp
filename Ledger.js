@@ -185,29 +185,53 @@ const Parsers = {
   },
 
   santander: function(body, bodyHtml) {
-    const amountMatch = bodyHtml.match(/[Mm]onto:?(?:<\/span>)?(?:<br>)?\s*(?:de\s+)?\$?([\d,.]+)/) || 
-                       bodyHtml.match(/[Mm]onto:?(?:<[^>]+>)*\s*\$?([\d,.]+)/i) || 
-                       bodyHtml.match(/monto\s+de\s+(?:<[^>]+>)*\$?([\d,.]+)(?:<[^>]+>)*\s+pesos/i);
-    const amount = amountMatch ? parseFloat(amountMatch[1].replace(/,/g, '')) : 0;
+      // Normalize HTML: strip tags and decode accents so "LikeU cashback" emails
+      // ("Tu compra ha sido registrada.") parse with plain-text regexes.
+      const stripped = (bodyHtml || "")
+        .replace(/<[^>]+>/g, " ")
+        .replace(/&nbsp;/gi, " ")
+        .replace(/&aacute;/gi, "á").replace(/&eacute;/gi, "é").replace(/&iacute;/gi, "í")
+        .replace(/&oacute;/gi, "ó").replace(/&uacute;/gi, "ú").replace(/&ntilde;/gi, "ñ")
+        .replace(/&Aacute;/gi, "Á").replace(/&[a-z]+;/gi, " ")
+        .replace(/\s+/g, " ");
+      const text = ((body || "") + " " + stripped);
 
-    const accountMatch = bodyHtml.match(/terminada en (\d{4})/i) || bodyHtml.match(/\*{4}(\d{4})/i) || bodyHtml.match(/cuenta\s*(?:\*{4})?(\d{4})/i);
-    const account = accountMatch ? accountMatch[1] : "";
+      let amountMatch = bodyHtml.match(/[Mm]onto:?(?:<\/span>)?(?:<br>)?\s*(?:de\s+)?\$?([\d,.]+)/) || 
+                         bodyHtml.match(/[Mm]onto:?(?:<[^>]+>)*\s*\$?([\d,.]+)/i) || 
+                         bodyHtml.match(/monto\s+de\s+(?:<[^>]+>)*\$?([\d,.]+)(?:<[^>]+>)*\s+pesos/i);
+      // New LikeU format: "Monto: $597.00 MXN"
+      if (!amountMatch) amountMatch = stripped.match(/Monto\s*:?\s*\$?\s*([\d,.]+)/i);
+      // Old LikeU format: "por $496.00 M.N."
+      if (!amountMatch) amountMatch = text.match(/por\s+\$?\s*([\d,.]+)\s*M\.?\s*N\.?/i);
+      const amount = amountMatch ? parseFloat(amountMatch[1].replace(/,/g, '')) : 0;
 
-    let merchant = "Santander Merchant";
-    const merchantHTML = bodyHtml.match(/Comercio:?(?:<\/span>)?(?:<br>)?\s*([\w\s*.-]+?)(?:\s*<br>|\s*<span)/i);
-    const merchantService = body.match(/servicio\s+(.+?)\s+con cargo/i);
-    const merchantStandard = body.match(/comercio\s+(.+?)\s+con tu tarjeta/i);
+      let accountMatch = bodyHtml.match(/terminada en (\d{4})/i) || bodyHtml.match(/\*{4}(\d{4})/i) || bodyHtml.match(/cuenta\s*(\*{4})?(\d{4})/i);
+      // LikeU formats use "terminación"/"terminacion" (new: "**5474", old: "4996")
+      if (!accountMatch) accountMatch = stripped.match(/terminaci[oó]n\s*:?\s*\*{0,4}(\d{4})/i);
+      if (!accountMatch) accountMatch = text.match(/terminaci[oó]n\s*:?\s*\*{0,4}(\d{4})/i);
+      const account = accountMatch ? accountMatch[1] : "";
 
-    if (merchantHTML) merchant = merchantHTML[1].trim();
-    else if (merchantService) merchant = merchantService[1].trim();
-    else if (merchantStandard) merchant = merchantStandard[1].trim();
+      let merchant = "Santander Merchant";
+      const merchantHTML = bodyHtml.match(/Comercio:?(?:<\/span>)?(?:<br>)?\s*([\w\s*.-]+?)(?:\s*<br>|\s*<span)/i);
+      const merchantService = body.match(/servicio\s+(.+?)\s+con cargo/i);
+      const merchantStandard = body.match(/comercio\s+(.+?)\s+con tu tarjeta/i);
+      // New LikeU: "Comercio: ALSUPER INDUSTRIAS" before "Fecha y hora:"
+      const merchantLikeU = stripped.match(/Comercio\s*:?\s*(.+?)\s*Fecha y hora/i);
+      // Old LikeU: "en el comercio POLLO FELIZ 19, el 23 de..."
+      const merchantLikeUOld = text.match(/en el comercio\s+(.+?)\s*,/i);
 
-    return {
-      merchant: merchant.replace(/\n|\r/g, "").replace(/\s+/g, " ").trim(),
-      amount: amount,
-      account: account
-    };
-  },
+      if (merchantHTML) merchant = merchantHTML[1].trim();
+      else if (merchantService) merchant = merchantService[1].trim();
+      else if (merchantStandard) merchant = merchantStandard[1].trim();
+      else if (merchantLikeU) merchant = merchantLikeU[1].trim();
+      else if (merchantLikeUOld) merchant = merchantLikeUOld[1].trim();
+
+      return {
+        merchant: merchant.replace(/\n|\r/g, "").replace(/\s+/g, " ").trim(),
+        amount: amount,
+        account: account
+      };
+    },
 
   bebbia: function(bodyHtml) {
     const amountMatch = bodyHtml.match(/\$\s*([\d,.]+)/);
